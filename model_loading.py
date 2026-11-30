@@ -1,4 +1,4 @@
-"""Resolve complete ASR snapshots before Qwen loads model and processor."""
+"""Resolve a local snapshot for loaders that can otherwise contact the Hub."""
 
 from pathlib import Path
 
