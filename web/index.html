@@ -107,6 +107,8 @@
       </div>
 
       <div class="form-group">
+        <label class="form-label" for="vadModelPath">Local Silero VAD Model</label>
+        <input class="form-input" type="text" id="vadModelPath" placeholder="Optional trusted silero_vad.jit path">
         <label class="form-label" for="modelCacheDir">Model Cache Directory</label>
         <input class="form-input" type="text" id="modelCacheDir" placeholder="Optional path">
       </div>
@@ -130,7 +132,7 @@
           <div class="form-toggle__description">Allow translation model remote code</div>
         </div>
         <label class="toggle">
-          <input type="checkbox" id="trustRemoteCode" checked>
+          <input type="checkbox" id="trustRemoteCode">
           <span class="toggle__track"></span>
           <span class="toggle__thumb"></span>
         </label>

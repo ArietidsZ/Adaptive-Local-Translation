@@ -165,6 +165,7 @@ def run_frontend_scenario(script: str) -> dict:
           '#targetLang': new FakeElement('targetLang'),
           '#translationModel': new FakeElement('translationModel'),
           '#modelCacheDir': new FakeElement('modelCacheDir'),
+          '#vadModelPath': new FakeElement('vadModelPath'),
           '#offlineOnly': new FakeElement('offlineOnly'),
           '#trustRemoteCode': new FakeElement('trustRemoteCode'),
         }};
@@ -530,6 +531,31 @@ def test_frontend_start_button_requires_open_websocket() -> None:
     }
 
 
+def test_frontend_remote_code_requires_explicit_opt_in() -> None:
+    from html.parser import HTMLParser
+
+    class Inputs(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            fields = dict(attrs)
+            if tag == "input" and fields.get("id") == "trustRemoteCode":
+                self.remote_code = fields
+
+    inputs = Inputs()
+    inputs.feed((ROOT / "web" / "index.html").read_text(encoding="utf-8"))
+    assert "checked" not in inputs.remote_code
+    states = run_frontend_scenario(
+        """
+        return [true, undefined, false].map((value) => {
+          FakeWebSocket.instance.onmessage({data: JSON.stringify({
+            type: 'config', trust_remote_code: value,
+          })});
+          return elements['#trustRemoteCode'].checked;
+        });
+        """
+    )
+    assert states == [True, False, False]
+
+
 def test_frontend_populates_empty_optional_settings_from_backend() -> None:
     result = run_frontend_scenario(
         """
@@ -582,6 +608,7 @@ def test_frontend_preserves_empty_optional_settings_when_saving() -> None:
         "target_lang": "zh",
         "translation_model": "tencent/HY-MT1.5-1.8B-GPTQ-Int4",
         "model_cache_dir": "",
+        "vad_model_path": "",
         "offline_only": False,
         "trust_remote_code": True,
     }

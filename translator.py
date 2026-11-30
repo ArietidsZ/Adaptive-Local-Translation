@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
+from model_loading import resolve_model_directory
+
 if TYPE_CHECKING:
     from config import Config
 
@@ -45,13 +47,24 @@ class Translator:
     def __init__(self, cfg: Config) -> None:
         logger.info("Loading translation model %s …", cfg.translation_model)
 
+        # Transformers 4.57.6 still queries Hub metadata for large tokenizers
+        # given a repo ID, even with local_files_only=True. A path avoids that.
+        model = (
+            resolve_model_directory(cfg.translation_model, cfg)
+            if cfg.offline_only else cfg.translation_model
+        )
         self._tokenizer = AutoTokenizer.from_pretrained(
-            cfg.translation_model, trust_remote_code=True
+            model,
+            trust_remote_code=cfg.translation_trust_remote_code,
+            cache_dir=cfg.model_cache_dir,
+            local_files_only=cfg.offline_only,
         )
         self._model = AutoModelForCausalLM.from_pretrained(
-            cfg.translation_model,
+            model,
             device_map=cfg.translation_device,
-            trust_remote_code=True,
+            trust_remote_code=cfg.translation_trust_remote_code,
+            cache_dir=cfg.model_cache_dir,
+            local_files_only=cfg.offline_only,
         )
         self._model.eval()
 
