@@ -88,6 +88,41 @@ def test_enqueue_between_empty_pop_and_wait_is_not_lost():
         source.stop()
 
 
+def test_stop_drains_tail_enqueued_after_drainer_observed_empty():
+    empty = threading.Event()
+    stopped = threading.Event()
+
+    class PausedIngress(AudioIngress):
+        def pop_nowait(self):
+            try:
+                return super().pop_nowait()
+            except queue.Empty:
+                empty.set()
+                assert stopped.wait(3)
+                raise
+
+    class TailCapture(Capture):
+        def stop(self):
+            self.push("tail")
+
+    class StopSignal(ObservedEvent):
+        def set(self):
+            super().set()
+            if source._stopping:
+                stopped.set()
+
+    source = _QueuedAudioSource(TailCapture(), PausedIngress(4))
+    source._idle_wait = StopSignal()
+    seen = []
+    source.start(seen.append)
+    try:
+        assert empty.wait(3)
+    finally:
+        source.stop()
+    assert seen == ["tail"]
+    assert source._drain_thread is None
+
+
 def test_capture_callback_does_not_wait_for_consumer():
     capture = Capture()
     source = _QueuedAudioSource(capture, AudioIngress(4))

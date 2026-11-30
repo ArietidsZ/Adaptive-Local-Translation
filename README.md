@@ -125,3 +125,7 @@ allowed up to five seconds to finish sending before WebSockets close. This is a
 bounded best effort, not a delivery acknowledgement: disconnected or stalled
 clients, failed session cleanup, and forced process termination can still lose the
 last subtitle. Cleanup retries do not reopen closed client connections.
+
+The OBS script still clears the displayed subtitle on Stop. If capture cleanup
+fails, it retains the session and declines Start until a later Stop succeeds;
+this avoids starting a second capture over a still-running worker.

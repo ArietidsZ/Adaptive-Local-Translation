@@ -79,6 +79,40 @@ def test_flush_retry_does_not_repeat_successful_audio_cleanup():
     assert (audio.calls, segmenter.calls) == (1, 2)
 
 
+def test_stop_during_start_must_retry_before_claiming_completion():
+    entered, release = threading.Event(), threading.Event()
+
+    class StartingAudio(Audio):
+        active = False
+
+        def start(self, on_chunk, *, on_error=None):
+            entered.set()
+            assert release.wait(3)
+            self.active = True
+
+        def stop(self):
+            super().stop()
+            self.active = False
+
+    audio, segmenter = StartingAudio(), Segmenter()
+    session = make_session(audio, segmenter)
+    starter = threading.Thread(target=session.start)
+    starter.start()
+    try:
+        assert entered.wait(3)
+        with pytest.raises(RuntimeError, match="start"):
+            session.stop()
+        assert not session._stopped
+        assert (audio.calls, segmenter.calls) == (0, 0)
+    finally:
+        release.set()
+        starter.join(3)
+    assert not starter.is_alive()
+    session.stop()
+    assert not audio.active
+    assert (audio.calls, segmenter.calls) == (1, 1)
+
+
 def test_competing_stop_never_claims_completion():
     entered, release = threading.Event(), threading.Event()
 
@@ -218,6 +252,22 @@ def test_drain_self_stop_requires_external_join():
     assert source._drain_thread is None
 
 
+def test_failed_drainer_start_does_not_leave_an_unjoinable_owner(monkeypatch):
+    def fail_start(self):
+        raise RuntimeError("cannot start thread")
+
+    audio = Audio()
+    source = _QueuedAudioSource(audio, AudioIngress(4))
+    with monkeypatch.context() as patch:
+        patch.setattr(threading.Thread, "start", fail_start)
+        with pytest.raises(RuntimeError, match="cannot start thread"):
+            source.start(lambda chunk: None)
+    source.stop()
+    assert source._drain_thread is None
+    source.start(lambda chunk: None)
+    source.stop()
+
+
 def test_join_failure_keeps_worker_reference_for_retry():
     class Worker:
         calls = 0
@@ -235,6 +285,18 @@ def test_join_failure_keeps_worker_reference_for_retry():
     assert source._drain_thread is worker
     source.stop()
     assert source._drain_thread is None
+
+
+def test_stop_owner_retained_until_stopped_notification_finishes():
+    def publish(status):
+        if status.state is RuntimeState.STOPPED:
+            with pytest.raises(RuntimeError, match="in progress"):
+                session.stop()
+
+    session = make_session(Audio(), Segmenter(), publish)
+    session.start()
+    session.stop()
+    session.stop()
 
 
 def test_stopped_observer_failure_does_not_repeat_completed_cleanup():

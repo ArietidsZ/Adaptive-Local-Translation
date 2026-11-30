@@ -31,6 +31,7 @@ class SessionController:
         self._status_sink = status_sink
         self._running = False
         self._stopped = False
+        self._start_in_progress = False
         self._stop_in_progress = False
         self._audio_stopped = False
         self._flushed = False
@@ -44,34 +45,39 @@ class SessionController:
                 self._lifecycle != "idle" and not self._stopped
             ):
                 raise RuntimeError("Previous session must finish shutdown before start")
+            self._start_in_progress = True
             self._running = False
             self._stopped = False
             self._audio_stopped = False
             self._flushed = False
             self._lifecycle = "starting"
-            self._publish_status_locked(RuntimeState.STARTING)
 
         try:
-            self._start_audio_source()
-        except Exception as error:
-            self._handle_error(error)
-            return
-
-        with self._status_lock:
-            if self._lifecycle != "starting":
+            self._publish_status(RuntimeState.STARTING)
+            try:
+                self._start_audio_source()
+            except Exception as error:
+                self._handle_error(error)
                 return
 
-            self._running = True
-            self._lifecycle = "running"
-            self._publish_status_locked(RuntimeState.RUNNING)
+            with self._status_lock:
+                if self._lifecycle == "starting":
+                    self._running = True
+                    self._lifecycle = "running"
+                    self._publish_status_locked(RuntimeState.RUNNING)
+        finally:
+            with self._status_lock:
+                self._start_in_progress = False
 
     def stop(self) -> None:
         notification = None
         with self._status_lock:
-            if self._stopped:
-                return
+            if self._start_in_progress:
+                raise RuntimeError("Session start in progress; retry shutdown")
             if self._stop_in_progress:
                 raise RuntimeError("Session shutdown already in progress")
+            if self._stopped:
+                return
             self._stop_in_progress = True
             self._running = False
             if self._lifecycle != "failed":

@@ -232,7 +232,7 @@ def test_startup_failure_branch_performs_full_cleanup(monkeypatch) -> None:
     assert obs_script._text_sink is None
 
 
-def test_stop_pipeline_clears_sinks_when_session_stop_raises(monkeypatch) -> None:
+def test_stop_pipeline_clears_sinks_but_retains_failed_stop_for_retry(monkeypatch):
     class FakeOBSModule:
         OBS_TEXT_DEFAULT = 0
 
@@ -240,8 +240,12 @@ def test_stop_pipeline_clears_sinks_when_session_stop_raises(monkeypatch) -> Non
             del callback
 
     class FailingSession:
+        calls = 0
+
         def stop(self) -> None:
-            raise RuntimeError("stop failed")
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("stop failed")
 
     class FakeResultSink:
         def __init__(self) -> None:
@@ -263,7 +267,7 @@ def test_stop_pipeline_clears_sinks_when_session_stop_raises(monkeypatch) -> Non
 
     result_sink = FakeResultSink()
     text_sink = FakeTextSink()
-    obs_script._runtime = types.SimpleNamespace(
+    obs_script._runtime = runtime = types.SimpleNamespace(
         session=FailingSession(),
         result_sink=result_sink,
         status_sink=None,
@@ -273,7 +277,12 @@ def test_stop_pipeline_clears_sinks_when_session_stop_raises(monkeypatch) -> Non
     with pytest.raises(RuntimeError, match="stop failed"):
         obs_script._stop_pipeline()
 
-    assert result_sink.clear_calls == 1
+    assert result_sink.clear_calls == text_sink.clear_calls == 1
+    assert obs_script._runtime is runtime
+    assert obs_script._text_sink is None
+    assert obs_script._on_start_clicked(None, None) is True
+    assert obs_script._runtime is runtime
+    obs_script._stop_pipeline()
+    assert runtime.session.calls == result_sink.clear_calls == 2
     assert text_sink.clear_calls == 1
     assert obs_script._runtime is None
-    assert obs_script._text_sink is None

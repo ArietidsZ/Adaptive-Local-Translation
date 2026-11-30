@@ -241,6 +241,48 @@ def test_shutdown_delivers_flushed_tail_before_socket_close():
     asyncio.run(scenario())
 
 
+def test_real_websocket_receives_final_session_subtitle_during_runner_cleanup():
+    from aiohttp import ClientSession, WSMsgType
+    from aiohttp.test_utils import TestServer
+
+    from subtitle_runtime.application.session import SessionController
+    from subtitle_runtime.domain.events import SubtitleEvent
+
+    async def scenario():
+        dashboard = web_server.WebDashboard()
+        async with TestServer(dashboard._app) as server, ClientSession() as client:
+            async with client.ws_connect(server.make_url("/ws")) as ws:
+                async def receive():
+                    return [
+                        msg.json() async for msg in ws if msg.type == WSMsgType.TEXT
+                    ]
+
+                receiver = asyncio.create_task(receive())
+                dashboard._session = SessionController(
+                    audio_source=SimpleNamespace(
+                        start=lambda cb: None, stop=lambda: None,
+                    ),
+                    speech_segmenter=SimpleNamespace(flush=lambda cb: cb("tail")),
+                    speech_pipeline=SimpleNamespace(
+                        process_segment=lambda value: SubtitleEvent(
+                            value, "en", "final", 0
+                        )
+                    ),
+                    subtitle_sink=web_server.RuntimeSubtitleSink(dashboard._broadcast),
+                    status_sink=web_server.RuntimeStatusSink(dashboard._broadcast),
+                )
+                dashboard._session.start()
+                await server.close()
+                messages = await receiver
+        translations = [m["translation"] for m in messages if m["type"] == "result"]
+        assert translations == ["final"]
+        assert messages[-1] == {"type": "status", "state": "stopped"}
+        assert dashboard._session is None
+        assert not dashboard._pending_broadcasts
+
+    asyncio.run(asyncio.wait_for(scenario(), 5))
+
+
 def test_shutdown_bounds_stalled_send_and_closes_socket(caplog):
     async def scenario():
         dashboard = web_server.WebDashboard()

@@ -127,16 +127,16 @@ class _QueuedAudioSource:
             daemon=True,
             name="cli-audio-ingress",
         )
-        self._drain_thread.start()
-
         try:
+            self._drain_thread.start()
             self._audio_source.start(self._push_chunk, on_error=on_error)
         except Exception:
             with self._ingress_lock:
                 self._accepting = False
             self._stopping = True
             self._idle_wait.set()
-            self._drain_thread.join()
+            if self._drain_thread.is_alive():
+                self._drain_thread.join()
             self._drain_thread = None
             raise
 
@@ -179,10 +179,13 @@ class _QueuedAudioSource:
             # Clear before checking the queue: an enqueue after an empty pop
             # must remain signalled until wait observes it.
             self._idle_wait.clear()
+            # An empty pop proves completion only if ingress was already closed.
+            # Otherwise capture.stop() can enqueue its tail between pop and exit.
+            stopping = self._stopping
             try:
                 chunk = self._ingress.pop_nowait()
             except queue.Empty:
-                if self._stopping:
+                if stopping:
                     return
 
                 self._idle_wait.wait()
