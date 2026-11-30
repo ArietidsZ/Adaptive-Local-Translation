@@ -10,6 +10,12 @@ from model_loading import resolve_model_directory
 from web_server import WebDashboard
 
 
+def test_adding_model_policy_preserves_positional_audio_settings():
+    cfg = Config(3, 8000)
+    assert (cfg.audio_device_index, cfg.sample_rate) == (3, 8000)
+    assert cfg.model_cache_dir is None
+
+
 def test_dashboard_real_config_roundtrip_preserves_other_settings():
     dashboard = WebDashboard()
     assert dashboard._get_config_msg()["trust_remote_code"] is False
@@ -81,7 +87,8 @@ def test_missing_offline_snapshot_has_no_online_retry(monkeypatch):
     assert calls[0]["local_files_only"] is True
 
 
-def test_translator_loaders_receive_cache_offline_and_trust(monkeypatch):
+@pytest.mark.parametrize("offline", [False, True])
+def test_translator_loaders_receive_cache_offline_and_trust(monkeypatch, offline):
     import importlib.util
     from pathlib import Path
 
@@ -110,11 +117,21 @@ def test_translator_loaders_receive_cache_offline_and_trust(monkeypatch):
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    module.Translator(Config(model_cache_dir="/cache", offline_only=True))
+    cfg = Config(model_cache_dir="/cache", offline_only=offline)
+    resolutions = []
+
+    def resolve(repo, config):
+        resolutions.append((repo, config))
+        return "/cached/translation"
+
+    monkeypatch.setattr(module, "resolve_model_directory", resolve)
+    module.Translator(cfg)
+    assert resolutions == ([(cfg.translation_model, cfg)] if offline else [])
     assert len(calls) == 2
-    for _, _, kwargs in calls:
+    for _, args, kwargs in calls:
+        assert args == (("/cached/translation" if offline else cfg.translation_model),)
         assert kwargs["cache_dir"] == "/cache"
-        assert kwargs["local_files_only"] is True
+        assert kwargs["local_files_only"] is offline
         assert kwargs["trust_remote_code"] is False
 
 

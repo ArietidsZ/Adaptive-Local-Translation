@@ -246,7 +246,7 @@
     $('#modelCacheDir').value = config.model_cache_dir ?? '';
     $('#vadModelPath').value = config.vad_model_path ?? '';
     $('#offlineOnly').checked = !!config.offline_only;
-    $('#trustRemoteCode').checked = config.trust_remote_code !== false;
+    $('#trustRemoteCode').checked = config.trust_remote_code === true;
   }
 
   function saveSettings(e) {
