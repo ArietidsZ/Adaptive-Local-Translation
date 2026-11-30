@@ -408,7 +408,8 @@ def test_run_cli_drains_buffered_audio_during_shutdown(monkeypatch) -> None:
     assert sink.closed == 1
 
 
-def test_run_cli_registers_sigterm_handler_and_shuts_down(monkeypatch) -> None:
+def test_run_cli_registers_platform_signal_handler_and_shuts_down(monkeypatch) -> None:
+    shutdown_signal = signal.SIGINT if sys.platform == "win32" else signal.SIGTERM
     handlers = {}
     sink = FakeSink()
 
@@ -436,20 +437,20 @@ def test_run_cli_registers_sigterm_handler_and_shuts_down(monkeypatch) -> None:
     def fake_signal(sig, handler):
         handlers[sig] = handler
 
-    def fire_sigterm(seconds: float) -> None:
+    def fire_shutdown_signal(seconds: float) -> None:
         del seconds
-        handlers[signal.SIGTERM](signal.SIGTERM, None)
+        handlers[shutdown_signal](shutdown_signal, None)
 
     monkeypatch.setattr(cli_module, "AudioCaptureAdapter", FakeAudioCaptureAdapter)
     monkeypatch.setattr(cli_module, "VADAdapter", FakeVADAdapter)
     monkeypatch.setattr(cli_module, "OBSWebSocketSubtitleAdapter", lambda cfg: sink)
     monkeypatch.setattr(cli_module.signal, "signal", fake_signal)
-    monkeypatch.setattr(cli_module.time, "sleep", fire_sigterm)
+    monkeypatch.setattr(cli_module.time, "sleep", fire_shutdown_signal)
 
     cli_module.run_cli(Config())
 
     assert signal.SIGINT in handlers
-    assert signal.SIGTERM in handlers
+    assert (signal.SIGTERM in handlers) == (sys.platform != "win32")
     assert sink.values == ["stopped"]
     assert sink.cleared == 1
     assert sink.closed == 1

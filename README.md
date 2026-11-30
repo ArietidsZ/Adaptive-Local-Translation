@@ -97,7 +97,9 @@ Remote model code is disabled by default; enable it only for code you have revie
 Qwen ASR resolves a complete Hugging Face snapshot before loading because its
 0.0.6 wrapper does not forward cache/offline arguments to the processor. In offline
 mode the snapshot must already exist, or loading fails without an online retry.
-Both translation tokenizer and model receive the same cache/offline/trust options.
+In offline mode, both translation loaders likewise receive the resolved local
+path: Transformers 4.57.6 may otherwise query Hub metadata for large tokenizers
+such as HY-MT despite `local_files_only=True`. Both use the same trust policy.
 Online first load can download model files; the offline tests do not download or
 execute models and are not GPU, audio-device, or OBS acceptance evidence.
 
