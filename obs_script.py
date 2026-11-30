@@ -157,18 +157,19 @@ def _stop_pipeline():
     first_error = None
 
     if _runtime is not None:
+        result_sink = _runtime.result_sink
         try:
             _runtime.session.stop()
         except Exception as error:
-            first_error = error
+            first_error = error  # Keep the owner for another Stop, not a new Start.
+        else:
+            _runtime = None
 
         try:
-            _runtime.result_sink.clear()
+            result_sink.clear()
         except Exception as error:
             if first_error is None:
                 first_error = error
-
-        _runtime = None
 
     if _text_sink is not None:
         try:
@@ -179,7 +180,7 @@ def _stop_pipeline():
 
         _text_sink = None
 
-    if was_running:
+    if was_running and _runtime is None:
         logger.info("Pipeline stopped")
 
     if first_error is not None:

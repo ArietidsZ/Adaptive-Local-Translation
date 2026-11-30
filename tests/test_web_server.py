@@ -8,6 +8,9 @@ import textwrap
 from dataclasses import dataclass
 from pathlib import Path
 
+import pytest
+from aiohttp import WSServerHandshakeError
+
 pytest_plugins = ("aiohttp.pytest_plugin",)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -648,8 +651,6 @@ def test_frontend_clear_feed_does_not_restore_placeholder_after_new_result() -> 
 
 
 async def test_websocket_rejects_cross_origin_before_connection(aiohttp_client):
-    from aiohttp import WSServerHandshakeError
-    import pytest
     dashboard = WebDashboard()
     client = await aiohttp_client(dashboard._app)
     for origin in ['https://evil.example', 'null', 'http://127.0.0.1:1']:
@@ -660,8 +661,6 @@ async def test_websocket_rejects_cross_origin_before_connection(aiohttp_client):
 
 
 async def test_websocket_rejects_rebound_host_even_with_matching_origin(aiohttp_client):
-    from aiohttp import WSServerHandshakeError
-    import pytest
     dashboard = WebDashboard()
     client = await aiohttp_client(dashboard._app)
     with pytest.raises(WSServerHandshakeError) as error:
@@ -682,6 +681,8 @@ async def test_websocket_accepts_local_same_origin(aiohttp_client):
 
 def test_dashboard_binds_loopback(monkeypatch):
     captured = {}
-    monkeypatch.setattr(web_server.web, 'run_app', lambda app, **kwargs: captured.update(kwargs))
+    monkeypatch.setattr(
+        web_server.web, 'run_app', lambda app, **kwargs: captured.update(kwargs)
+    )
     WebDashboard().run()
     assert captured['host'] == '127.0.0.1'
