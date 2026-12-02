@@ -1,5 +1,15 @@
 # OBS 实时中文字幕
 
+> **已停止开发并归档（2026-12-02）**  
+> 本项目基于 Windows/Python + `auto-gptq` + `HY-MT1.5-1.8B-GPTQ-Int4`，依赖栈偏重且维护成本高，已被更成熟、持续维护的开源方案覆盖，因此停止后续开发（不再升级至 HY-MT3）并将仓库归档，仅保留历史代码与离线契约测试作为参考。
+>
+> **推荐替代开源项目**：
+> - **OBS 原生本地语音识别与实时字幕插件**：[`royshil/obs-localvocal`](https://github.com/royshil/obs-localvocal)（原生 C++ OBS 音频滤镜，内置 `whisper.cpp` + Silero VAD + 本地翻译，无需 Python/CUDA 扩展编译）。
+> - **Windows 系统音频实时翻译（可直连本地 Hy-MT3）**：[`SakiRinn/LiveCaptions-Translator`](https://github.com/SakiRinn/LiveCaptions-Translator)，可对接本地 OpenAI 兼容服务端（例如使用 `llama-server` / Ollama 运行 Apache-2.0 协议、支持 102 种语言的 [`tencent/Hy-MT3-1.8B-GGUF`](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)）。
+> - **通用本地流式 ASR 与实时翻译服务**：[`QuentinFuxa/WhisperLiveKit`](https://github.com/QuentinFuxa/WhisperLiveKit)。
+
+---
+
 实时捕获系统音频 → 语音识别 → 中文翻译 → OBS 字幕显示。
 专为 **Windows + NVIDIA GPU** 优化。
 
